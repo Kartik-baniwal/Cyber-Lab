@@ -1,4 +1,5 @@
 import { LabDefinition } from './types';
+import { LINUX_SCENARIO } from './linux-scenario';
 
 const KALI_LABS: LabDefinition[] = [
   {
@@ -6,20 +7,21 @@ const KALI_LABS: LabDefinition[] = [
     name: 'Linux fundamentals',
     category: 'LINUX ESSENTIALS',
     level: 'Beginner',
-    time: 30,
+    time: 90,
     icon: '>_',
     color: '',
-    desc: 'Practice Linux files, permissions, processes, networking, scripting, and administration in a full Bash shell. Run kali-tools linux to inspect installed utilities.',
+    desc: 'Your first day as a Linux administrator: complete 13 guided missions covering files, permissions, logs, processes, local networking, shell variables, and verified backups.',
     tags: ['Linux', 'Command line'],
     os: 'Kali Linux',
-    tasks: ['Find your working directory', 'List the lab files', 'Capture the hidden flag'],
-    commands: ['pwd', 'ls -la', 'cat flag.txt'],
+    scenario: LINUX_SCENARIO,
+    tasks: ['Prepare the workstation and handover files', 'Complete system checks and verify a backup', 'Find and submit the verification flag'],
+    commands: ['cat README.txt', 'python3 /usr/local/lib/linux-fundamentals-check.py', 'cat .archive/verification.txt'],
     defaultFlagPattern: 'RANGE{first_steps}',
     workstationImage: 'rangeforge/kali-custom:latest',
     objectives: [
-      { id: 'linux_1', title: 'Find your working directory', command: 'pwd', hint: 'Type pwd in the terminal.' },
-      { id: 'linux_2', title: 'List the lab files', command: 'ls -la', hint: 'Type ls -la to see all files including hidden files.' },
-      { id: 'linux_3', title: 'Capture the hidden flag', command: 'cat flag.txt', hint: 'Read flag.txt and submit the contents.', isFlagObjective: true }
+      { id: 'linux_1', title: 'Prepare the workstation and handover files', command: 'cat README.txt', hint: 'Complete missions 1–5, then click Check my work.' },
+      { id: 'linux_2', title: 'Complete system checks and verify a backup', command: 'python3 /usr/local/lib/linux-fundamentals-check.py', hint: 'Complete missions 6–12 and check your saved results.' },
+      { id: 'linux_3', title: 'Find and submit the verification flag', command: 'cat .archive/verification.txt', hint: 'Follow FLAG_LOCATION in the handover notes. Both practical checkpoints must pass.', isFlagObjective: true }
     ]
   },
   {
@@ -168,13 +170,26 @@ const ubuntuTemplates = [
 ];
 const UBUNTU_LABS: LabDefinition[] = ubuntuTemplates.map(({ source, id, name }) => {
   const template = KALI_LABS.find(lab => lab.id === source)!;
+  const ubuntuBasics = source === 'linux' ? {
+    desc: 'Practise navigating directories, listing files, and finding a hidden flag in Ubuntu.',
+    time: 30,
+    tasks: ['Find your working directory', 'List the lab files', 'Capture the hidden flag'],
+    commands: ['pwd', 'ls -la', 'cat flag.txt'],
+    objectives: [
+      { id: `${id}_1`, title: 'Find your working directory', command: 'pwd', hint: 'Type pwd in the terminal.' },
+      { id: `${id}_2`, title: 'List the lab files', command: 'ls -la', hint: 'Type ls -la to see hidden files.' },
+      { id: `${id}_3`, title: 'Capture the hidden flag', command: 'cat flag.txt', hint: 'Read flag.txt and submit its contents.', isFlagObjective: true }
+    ]
+  } : {};
   return {
     ...template, id, name, os: 'Ubuntu', allowedCommands: undefined,
+    scenario: undefined,
     workstationImage: 'cyberrange/workstation-ubuntu:latest',
     tags: ['Ubuntu', ...template.tags],
     defaultFlagPattern: `RANGE{${id.replace(/-/g, '_')}}`,
     tasks: [...template.tasks], commands: [...template.commands],
-    objectives: template.objectives.map((objective, index) => ({ ...objective, id: `${id}_${index + 1}` }))
+    objectives: template.objectives.map((objective, index) => ({ ...objective, id: `${id}_${index + 1}` })),
+    ...ubuntuBasics
   };
 });
 UBUNTU_LABS.push({

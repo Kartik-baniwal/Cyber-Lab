@@ -40,7 +40,7 @@ class FlagService {
             };
         }
         // Match against dynamic session HMAC flag OR the lab's default flag pattern
-        const isMatch = cleanFlag === session.dynamicFlag || cleanFlag === session.lab.defaultFlagPattern;
+        const isMatch = cleanFlag === session.dynamicFlag || (session.labId !== 'linux' && cleanFlag === session.lab.defaultFlagPattern);
         if (!isMatch) {
             return {
                 success: false,

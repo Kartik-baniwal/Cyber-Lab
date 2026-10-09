@@ -5,7 +5,21 @@ import { DevMockDriver } from './dev-mock.driver';
 import { config } from '../config';
 import { execSync } from 'child_process';
 
-const DOCKER_BIN = process.env.DOCKER_BIN || (process.platform === 'darwin' ? '/usr/local/bin/docker' : 'docker');
+import fs from 'fs';
+
+function resolveDockerBin(): string {
+  if (process.env.DOCKER_BIN && fs.existsSync(process.env.DOCKER_BIN)) {
+    return process.env.DOCKER_BIN;
+  }
+  if (process.platform === 'darwin') {
+    if (fs.existsSync('/opt/homebrew/bin/docker')) return '/opt/homebrew/bin/docker';
+    if (fs.existsSync('/usr/local/bin/docker')) return '/usr/local/bin/docker';
+    if (fs.existsSync('/Applications/Docker.app/Contents/Resources/bin/docker')) return '/Applications/Docker.app/Contents/Resources/bin/docker';
+  }
+  return process.env.DOCKER_BIN || 'docker';
+}
+
+const DOCKER_BIN = resolveDockerBin();
 
 function isDockerRunning(): boolean {
   try {

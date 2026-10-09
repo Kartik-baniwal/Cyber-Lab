@@ -7,6 +7,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../public/workspace/app.js'), 'utf8');
 const connection = source.slice(source.indexOf('function setBackendStatus('), source.indexOf('const KEY_COMPLETED_HISTORY'));
 const cards = source.slice(source.indexOf('function renderCards()'), source.indexOf('function bindLaunch()'));
+const authenticatedFetch = source.slice(source.indexOf('function sessionFetch('), source.indexOf('function terminalUrl('));
 
 function page(fetch) {
   const elements = {
@@ -15,11 +16,12 @@ function page(fetch) {
   };
   const context = vm.createContext({
     API_BASE: '', isLiveApi: false, labs: [], fetch,
-    AbortSignal, console: { warn() {} },
+    AbortSignal, console: { warn() {}, error() {} },
+    localStorage: { getItem: key => key === 'cyberlab-jwt-token' ? 'test-session-token' : null },
     $: selector => elements[selector] || null,
     syncProgress: async () => {}
   });
-  vm.runInContext(connection + cards, context);
+  vm.runInContext(authenticatedFetch + connection + cards, context);
   return { context, elements, check: options => context.checkBackend(options) };
 }
 
@@ -66,7 +68,7 @@ test('launch retries a failed startup connection before provisioning Kali', asyn
   elements['#launch-dialog'] = { close() {} };
   elements['#session-dot'] = { style: {} };
   Object.assign(context, {
-    selected: { id: 'kali-sandbox', name: 'Kali' },
+    selected: { id: 'kali-sandbox', name: 'Kali', os: 'Kali Linux' },
     recordSessionStart() {}, navigate() {}, toast() {}
   });
   const healthFetch = context.fetch;
@@ -74,6 +76,8 @@ test('launch retries a failed startup connection before provisioning Kali', asyn
   context.fetch = async (url, options) => {
     if (url.endsWith('/health')) return healthFetch(url, options);
     assert.equal(url, '/api/sessions');
+    assert.equal(options.headers.Authorization, 'Bearer test-session-token');
+    assert.deepEqual(JSON.parse(options.body), { labId: 'kali-sandbox', os: 'Kali Linux', shared: true });
     provisioned = true;
     return { ok: true, json: async () => ({ id: 'test-session', os: 'Kali Linux' }) };
   };

@@ -62,5 +62,5 @@ test('fundamentals API uses the learner workspace and real Bash', async () => {
   const execute = calls.find(args => args.at(-1) === 'pwd | cat');
   assert.deepEqual(execute.slice(0, 5), ['exec', '-u', 'learner', '-w', '/home/learner/lab']);
   assert.deepEqual(execute.slice(-3), ['/bin/bash', '-c', 'pwd | cat']);
-  assert.ok(calls.some(args => args.some(arg => arg.includes('mkdir -p /home/learner/lab'))));
+  assert.ok(calls.some(args => args.includes('python3') && args.some(arg => arg.includes('linux-fundamentals-v1'))));
 });

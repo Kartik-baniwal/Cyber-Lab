@@ -24,10 +24,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # Complete category collections and an inventory generated from installed packages.
 COPY install-lab-tools.sh /usr/local/bin/
-RUN chmod +x /usr/local/bin/install-lab-tools.sh && \
+RUN sed -i 's/\r$//' /usr/local/bin/install-lab-tools.sh && chmod +x /usr/local/bin/install-lab-tools.sh && \
     /usr/local/bin/install-lab-tools.sh
 COPY kali-tools /usr/local/bin/
-RUN chmod +x /usr/local/bin/kali-tools
+RUN sed -i 's/\r$//' /usr/local/bin/kali-tools && chmod +x /usr/local/bin/kali-tools
 
 # 2. Setup root environment and learner user
 RUN mkdir -p /root/lab /root/wordlists /root/exploits && \

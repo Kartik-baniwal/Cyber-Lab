@@ -4,7 +4,7 @@ export const LAB_CATALOG = [
     "name": "Linux fundamentals",
     "category": "Linux Essentials",
     "level": "Beginner",
-    "time": "30 min",
+    "time": "90 min",
     "os": "Kali Linux",
     "xp": 100,
     "tags": [
@@ -12,11 +12,11 @@ export const LAB_CATALOG = [
       "Command line"
     ],
     "icon": ">_",
-    "description": "Find your footing in the shell. Navigate files, inspect permissions, and uncover a hidden flag.",
+    "description": "Your first day as a Linux administrator: 13 guided missions covering files, text, permissions, processes, networking, and verified backups.",
     "objectives": [
-      "Find your working directory",
-      "List the lab files",
-      "Capture the hidden flag"
+      "Prepare the workstation and handover files",
+      "Complete system checks and verify a backup",
+      "Find and submit the verification flag"
     ],
     "tools": [
       "bash",
@@ -665,4 +665,3 @@ export const API_RESPONSES: Record<string, any> = {
     }
   }
 };
-

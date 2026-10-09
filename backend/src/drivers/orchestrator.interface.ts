@@ -20,5 +20,5 @@ export interface IOrchestratorDriver {
   /**
    * Attaches a WebSocket stream to the workstation's PTY (for xterm.js)
    */
-  attachTerminal(session: LabSession, ws: WebSocket): void;
+  attachTerminal(session: LabSession, ws: WebSocket, peer?: boolean): void;
 }

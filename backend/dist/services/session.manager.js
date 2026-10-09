@@ -37,7 +37,7 @@ class SessionManager {
     /**
      * Spawns a new isolated session and triggers driver provisioning
      */
-    async createSession(userId, labId, os, customSessionId) {
+    async createSession(userId, labId, os, customSessionId, sharedEnabled = false) {
         const lab = labs_data_1.LAB_CATALOG.find((l) => l.id === labId);
         if (!lab) {
             throw new Error(`Lab with id ${labId} not found`);
@@ -59,6 +59,7 @@ class SessionManager {
             labId,
             lab,
             os,
+            sharedEnabled,
             status: 'provisioning',
             dynamicFlag,
             completedObjectives: [],
@@ -82,6 +83,8 @@ class SessionManager {
             return session;
         }
         catch (err) {
+            if (sharedEnabled)
+                await this.driver.terminateSession(session).catch(() => { });
             session.status = 'failed';
             console.error(`[SessionManager] Provisioning failed for ${sessionId}:`, err);
             throw err;

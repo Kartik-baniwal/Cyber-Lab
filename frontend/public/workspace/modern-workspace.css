@@ -181,6 +181,43 @@ h1 { font-size: clamp(28px, 2.5vw, 38px); font-weight: 600; letter-spacing: -.04
 .objectives { border-radius: 16px; background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 24px 20px; box-shadow: none; }
 .objectives h3 { font-size: 18px; font-weight: 500; }
 .objectives small { font-size: 10px; }
+.workspace:has(.scenario-guide) { grid-template-columns: minmax(0, 1fr) 360px; }
+.objectives:has(.scenario-guide) { align-self: start; max-height: calc(100vh - 110px); overflow-y: auto; position: sticky; top: 90px; }
+.scenario-guide { margin-top: 18px; color: var(--text-primary); }
+.scenario-label { color: var(--cyan); font-size: 10px; letter-spacing: .08em; }
+.scenario-guide h4 { font-size: 16px; line-height: 1.5; margin: 10px 0; }
+.scenario-guide p { font-size: 12px; line-height: 1.7; margin: 10px 0; color: var(--text-secondary); }
+.scenario-question { padding: 16px 0; border-top: 1px solid var(--border-subtle); }
+.scenario-question h5 { font-size: 13px; line-height: 1.5; margin: 0; }
+.scenario-question summary { cursor: pointer; font-size: 12px; color: var(--cyan); padding: 8px 0; }
+.scenario-question summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.scenario-question pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: var(--bg-base); border: 1px solid var(--border-subtle); font-size: 11px; line-height: 1.7; }
+.scenario-guide #scenario-check { width: 100%; margin: 12px 0; }
+.scenario-guide #scenario-feedback { font-size: 12px; line-height: 1.7; }
+.scenario-guide #scenario-feedback ul { padding-left: 18px; }
+.scenario-guide .scenario-checkpoints { border-top: 1px solid var(--border-subtle); padding-top: 18px; margin-top: 20px; }
+.checkpoint-answer-form { border-top: 1px solid var(--border-subtle); padding: 16px 0; }
+.checkpoint-answer-form h5 { margin: 0; font-size: 13px; }
+.checkpoint-answer-form label { display: block; font-size: 12px; margin: 10px 0; }
+.checkpoint-command { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.7; }
+.checkpoint-answer-form textarea { box-sizing: border-box; width: 100%; min-height: 110px; resize: vertical; background: var(--bg-base); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 10px; font-family: var(--font-mono); font-size: 12px; }
+.checkpoint-answer-form textarea:focus { outline: 2px solid var(--cyan); }
+.checkpoint-answer-form button { margin-top: 10px; width: 100%; }
+.scenario-explanation, .scenario-solution { margin-top: 16px; padding: 14px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.scenario-explanation { border-left: 3px solid var(--cyan); }
+.scenario-solution { border-left: 3px solid #e2ad55; }
+#scenario-current .scenario-label { display: block; margin: 18px 0 10px; }
+#scenario-current .scenario-question > p:first-of-type { white-space: pre-line; }
+.shared-panel { margin: 0 0 20px; padding: 20px; border: 1px solid var(--border-subtle); border-radius: 14px; background: var(--bg-surface); }
+.shared-panel p { font-size: 13px; line-height: 1.6; margin: 10px 0; color: var(--text-secondary); }
+.shared-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.shared-actions [aria-pressed="true"] { border-color: var(--cyan); }
+.shared-panel code { overflow-wrap: anywhere; }
+#samba-password { padding: 8px; margin: 8px; max-width: 100%; color: var(--text-primary); background: var(--bg-base); border: 1px solid var(--border-subtle); }
+@media (max-width: 1000px) {
+  .workspace:has(.scenario-guide) { grid-template-columns: minmax(0, 1fr); }
+  .objectives:has(.scenario-guide) { max-height: none; position: static; }
+}
 .objective { padding: 17px 0; }
 .objective strong { font-size: 12px; line-height: 1.5; }
 .objective p { font-size: 10px; }

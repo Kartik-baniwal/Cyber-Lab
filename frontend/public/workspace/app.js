@@ -2,6 +2,16 @@
 const API_BASE = (window.location.protocol === 'file:' || window.location.port === '8088')
   ? `http://${window.location.hostname || 'localhost'}:3001`
   : '';
+function sessionFetch(url, options = {}) {
+  const token = localStorage.getItem('cyberlab-jwt-token');
+  return fetch(url, { ...options, headers: { ...options.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+}
+function terminalUrl(base) {
+  const params = new URLSearchParams();
+  if (session.shared) params.set('token', localStorage.getItem('cyberlab-jwt-token') || '');
+  if (session.activePeer) params.set('peer', '1');
+  return `${base}?${params}`;
+}
 let isLiveApi = false;
 let labs = [
   {
@@ -824,6 +834,9 @@ async function checkBackend({ syncCatalog = true } = {}) {
   if (syncCatalog) {
     try {
       const catalogRes = await fetch(`${API_BASE}/api/labs`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('cyberlab-jwt-token') || 'cyberlab_bearer_token_9f82d1c0'}`
+        },
         cache: 'no-store', signal: AbortSignal.timeout(8000)
       });
       if (!catalogRes.ok) throw new Error('Lab catalog request failed');
@@ -1059,10 +1072,10 @@ $('#confirm-launch').onclick = async () => {
   await checkBackend({ syncCatalog: false });
   if (isLiveApi) {
     try {
-      const res = await fetch(`${API_BASE}/api/sessions`, {
+      const res = await sessionFetch(`${API_BASE}/api/sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ labId: selected.id, os })
+        body: JSON.stringify({ labId: selected.id, os, shared: true })
       });
 
       if (!res.ok) {
@@ -1073,7 +1086,10 @@ $('#confirm-launch').onclick = async () => {
       const apiSession = await res.json();
       session = {
         id: apiSession.id,
-        lab: selected,
+        shared: apiSession.shared,
+        activePeer: false,
+        lab: apiSession.lab || selected,
+        checkpointDrafts: apiSession.scenarioAnswers || {},
         os: apiSession.os,
         done: apiSession.completedObjectives || [],
         output: apiSession.outputLog || [],
@@ -1621,7 +1637,7 @@ let currentHubTab = 'sessions';
 async function renderSessionHub() {
   if (isLiveApi) {
     try {
-      const res = await fetch(`${API_BASE}/api/sessions`);
+      const res = await sessionFetch(`${API_BASE}/api/sessions`);
       if (res.ok) {
         const liveSessions = await res.json();
         if (Array.isArray(liveSessions) && liveSessions.length > 0) {
@@ -2043,6 +2059,73 @@ window.copyToClipboard = copyToClipboard;
 window.executeCommandInShell = executeCommandInShell;
 window.filterCommandsBySession = filterCommandsBySession;
 
+function renderSharedPanel() {
+  if (!session?.shared) return '';
+  return `<section class="shared-panel" aria-label="Shared files and workstations">
+    <div class="shared-heading"><div><span class="eyebrow">CONNECTED WORKSPACE</span><h2>Two systems. One shared space.</h2><p>Switch between terminals. Keep your work together in <code>/shared</code>.</p></div><span class="shared-path">↔ /shared</span></div>
+    <div class="shared-actions">
+      <div class="workstation-switch" role="group" aria-label="Choose terminal">
+      <button class="secondary" id="shared-main" aria-pressed="${!session.activePeer}"><span class="machine-icon" aria-hidden="true">⌘</span><span>${escapeHtml(session.os)}<small>Main workstation</small></span><span class="machine-selected" aria-hidden="true">●</span></button>
+      <button class="secondary" id="shared-peer" aria-pressed="${!!session.activePeer}"><span class="machine-icon" aria-hidden="true">>_</span><span>${session.os === 'Ubuntu' ? 'Kali Linux' : 'Ubuntu'}<small>Companion workstation</small></span><span class="machine-selected" aria-hidden="true">●</span></button>
+      </div>
+      <div class="shared-file-actions">
+      <button class="primary" id="save-module">${session.shared.saved ? 'Module files saved ✓' : 'Save module'}</button>
+      <button class="secondary" id="samba-connect">Connect from my PC</button>
+      </div>
+    </div>
+    <p id="shared-save-status" role="status">${session.shared.saved ? 'Shared files will remain after this session and return when you reopen this module.' : 'Not saved: shared files will be deleted when the session ends, including when its timer expires.'}</p>
+    <div id="samba-details" role="status" aria-live="polite"></div>
+  </section>`;
+}
+function bindSharedPanel() {
+  if (!session?.shared) return;
+  for (const [id, peer] of [['shared-main', false], ['shared-peer', true]]) {
+    $(`#${id}`).onclick = () => {
+      session.activePeer = peer;
+      tab = 'Terminal';
+      document.querySelectorAll('[data-tab]').forEach(button => {
+        button.classList.toggle('active', button.dataset.tab === tab);
+        button.setAttribute('aria-selected', String(button.dataset.tab === tab));
+      });
+      $('#shared-main').setAttribute('aria-pressed', String(!peer));
+      $('#shared-peer').setAttribute('aria-pressed', String(peer));
+      screen();
+    };
+  }
+  $('#save-module').onclick = async () => {
+    const button = $('#save-module'); button.disabled = true;
+    try {
+      const response = await sessionFetch(`${API_BASE}/api/sessions/${session.id}/save-module`, { method: 'POST' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to save module.');
+      session.shared.saved = true;
+      button.textContent = 'Module files saved ✓';
+      $('#shared-save-status').textContent = result.message;
+    } catch (error) { $('#shared-save-status').textContent = error.message; }
+    finally { button.disabled = false; }
+  };
+  $('#samba-connect').onclick = async () => {
+    const box = $('#samba-details'); box.textContent = 'Getting your private share connection…';
+    try {
+      const response = await sessionFetch(`${API_BASE}/api/sessions/${session.id}/shared`);
+      const info = await response.json();
+      if (!response.ok) throw new Error(info.error || 'Unable to load share connection.');
+      box.innerHTML = `<p><strong>Samba connection for this session</strong></p>
+        <p>On the server’s Mac or Linux desktop, open this address in your file manager:</p>
+        <code>${escapeHtml(info.uri)}</code>
+        <p>Username: <code>${escapeHtml(info.username)}</code></p>
+        <label>Session password <input id="samba-password" type="password" readonly value="${escapeHtml(info.password)}"></label>
+        <button type="button" class="secondary" id="show-samba-password">Show password</button>
+        <p>Remote PC: this share is bound to the server’s loopback address. Use an authenticated SSH tunnel (optionally over your VPN) to forward a local port to server port ${info.port}. Windows file sharing needs local port 445; Mac/Linux can use another local port. Ask your administrator to provide the tunnel.</p>
+        <p>Copy files into the shared folder to make them available in both lab terminals. This does not expose the rest of your PC.</p>`;
+      $('#show-samba-password').onclick = () => {
+        const input = $('#samba-password'); input.type = input.type === 'password' ? 'text' : 'password';
+        $('#show-samba-password').textContent = input.type === 'password' ? 'Show password' : 'Hide password';
+      };
+    } catch (error) { box.textContent = error.message; }
+  };
+}
+
 function workspace() {
   if (!session) {
     renderSessionHub();
@@ -2064,6 +2147,7 @@ function workspace() {
         <button class="secondary" id="end">End session</button>
       </div>
     </div>
+    ${renderSharedPanel()}
     <div class="workspace">
       <div>
         <section class="screen ${isModalFullscreen ? 'screen-fullscreen' : ''}" id="workspace-screen">
@@ -2131,6 +2215,8 @@ function workspace() {
       </div>
       <aside class="objectives">
         <h3>Your objectives</h3>
+        ${renderScenarioGuide()}
+        <div id="legacy-objectives" ${l.scenario ? 'hidden' : ''}>
         <small id="obj-count">${session.done.length} of 3 completed</small>
         <div class="progressbar">
           <div id="obj-progress" style="width:${(session.done.length / 3) * 100}%"></div>
@@ -2149,12 +2235,15 @@ function workspace() {
           <button type="submit">Submit</button>
         </form>
         <div id="flag-error" class="flagerror" role="status"></div>
-        <button class="hintbtn" id="hint">Need a hint? ↗</button>
+        <button class="hintbtn" id="hint" ${l.scenario ? `aria-expanded="${!!session.hintsVisible}"` : ''}>${l.scenario && session.hintsVisible ? 'Hide hints ↑' : 'Need a hint? ↗'}</button>
+        </div>
       </aside>
     </div>
   `;
 
   screen();
+  bindSharedPanel();
+  bindScenarioCheck();
   tick();
   bindSnippetClicks();
   bindZoomControls();
@@ -2194,7 +2283,7 @@ function workspace() {
   $('#extend').onclick = async () => {
     if (isLiveApi && session.id) {
       try {
-        await fetch(`${API_BASE}/api/sessions/${session.id}/extend`, { method: 'POST' });
+        await sessionFetch(`${API_BASE}/api/sessions/${session.id}/extend`, { method: 'POST' });
       } catch (e) {}
     }
     session.expires += 900000;
@@ -2230,7 +2319,19 @@ function workspace() {
     };
   });
 
-  $('#hint').onclick = () => toast('Run the commands in order. Copy the RANGE{...} token from flag.txt.');
+  $('#hint').onclick = () => {
+    if (!session.lab.scenario) return toast('Run the commands in order. Copy the RANGE{...} token from flag.txt.');
+    session.hintsVisible = !session.hintsVisible;
+    document.querySelectorAll('.scenario-answer').forEach(answer => {
+      answer.hidden = !session.hintsVisible;
+    });
+    $('#hint').textContent = session.hintsVisible ? 'Hide hints ↑' : 'Need a hint? ↗';
+    $('#hint').setAttribute('aria-expanded', String(session.hintsVisible));
+    if (session.hintsVisible) {
+      document.querySelector('.scenario-answer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      toast('Hints revealed below each question.');
+    }
+  };
 
   $('#flagform').onsubmit = async e => {
     e.preventDefault();
@@ -2239,7 +2340,7 @@ function workspace() {
 
     if (isLiveApi && session.id) {
       try {
-        const res = await fetch(`${API_BASE}/api/sessions/${session.id}/flags`, {
+        const res = await sessionFetch(`${API_BASE}/api/sessions/${session.id}/flags`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ flag: value })
@@ -2322,7 +2423,7 @@ function renderUbuntuDesktop(container) {
     content.querySelector('button').onclick = files;
     try {
       if (!isLiveApi) throw new Error('Launch a live Ubuntu session to view container files.');
-      const response = await fetch(`${API_BASE}/api/sessions/${session.id}/command`, {
+      const response = await sessionFetch(`${API_BASE}/api/sessions/${session.id}/command`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: 'ls -lah /root' })
       });
       if (!response.ok) throw new Error('Could not read container files. Reconnect your session and try again.');
@@ -2395,7 +2496,7 @@ function renderLiveKaliDesktop(container) {
     content.querySelector('button').onclick = files;
     try {
       if (!isLiveApi) throw new Error('Launch a live Kali session to view container files.');
-      const response = await fetch(`${API_BASE}/api/sessions/${session.id}/command`, {
+      const response = await sessionFetch(`${API_BASE}/api/sessions/${session.id}/command`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command: 'ls -lah ' + home })
       });
       if (!response.ok) throw new Error('Could not read container files. Reconnect your session and try again.');
@@ -3688,6 +3789,79 @@ function renderKaliDesktop(container) {
   applyZoom(false);
 }
 
+function renderScenarioGuide() {
+  const guide = session?.lab?.scenario;
+  if (!guide) return '';
+  return `<section class="scenario-guide" aria-label="Guided scenario">
+    <h4>${escapeHtml(guide.title)}</h4>
+    <p>${escapeHtml(guide.story)}</p>
+    <p>Complete one question at a time. Paste terminal output to unlock the next question. After two incorrect answers, you can request an explanation.</p>
+    <div id="scenario-current"><p role="status">Loading your current question…</p></div>
+  </section>`;
+}
+
+function renderCurrentQuestion(state, draft = '', message = '') {
+  const container = $('#scenario-current');
+  if (!container) return;
+  session.scenarioState = state;
+  session.done = state.completedObjectives || [];
+  const question = state.question;
+  container.innerHTML = question ? `
+    <span class="scenario-label">QUESTION ${state.current + 1} OF ${state.total} · ${state.current} PASSED</span>
+    <article class="scenario-question">
+      <h5>${escapeHtml(question.title)}</h5>
+      <p>${escapeHtml(question.prompt)}</p>
+      <form id="scenario-answer-form" class="checkpoint-answer-form">
+        <label for="scenario-answer">Paste terminal output</label>
+        <textarea id="scenario-answer" rows="5" maxlength="12000" required spellcheck="false" placeholder="Output only — no prompt or command">${escapeHtml(draft)}</textarea>
+        <button type="submit" class="primary">Submit answer</button>
+      </form>
+      <p id="scenario-message" role="status" aria-live="polite">${escapeHtml(message)}</p>
+      <p>${state.attempts} incorrect ${state.attempts === 1 ? 'attempt' : 'attempts'} on this question</p>
+      ${state.attempts >= 2 && !state.hintSeen ? '<button type="button" id="scenario-hint" class="hintbtn">Need a hint? ↗</button>' : ''}
+      ${question.hint ? `<section class="scenario-explanation"><h5>Let’s understand the task</h5><p>${escapeHtml(question.hint)}</p><p>Try again using this explanation. The next question unlocks when your answer passes.</p></section>` : ''}
+      ${question.solution ? `<section class="scenario-solution"><h5>Full solution</h5><pre class="checkpoint-command">${escapeHtml(question.solution)}</pre><p>Run the steps, then submit the requested output to continue.</p></section>` : ''}
+    </article>` : `<h4>All ${state.total} questions completed ✓</h4><p>You have completed the Linux fundamentals scenario.</p>`;
+  const form = $('#scenario-answer-form');
+  if (form) form.onsubmit = async event => {
+    event.preventDefault();
+    const answer = $('#scenario-answer').value;
+    await scenarioAction('answers', { question: state.current, answer }, answer);
+  };
+  const hint = $('#scenario-hint');
+  if (hint) hint.onclick = () => scenarioAction('hint', { question: state.current }, $('#scenario-answer').value);
+}
+
+async function scenarioAction(action, body, draft) {
+  const currentId = session.id;
+  const buttons = [...$('#scenario-current').querySelectorAll('button')];
+  buttons.forEach(button => button.disabled = true);
+  try {
+    const response = await sessionFetch(`${API_BASE}/api/sessions/${currentId}/scenario/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Unable to check. Please retry.');
+    if (session?.id !== currentId) return;
+    renderCurrentQuestion(result, result.accepted ? '' : draft, result.message || 'Explanation unlocked. Read it and try again.');
+  } catch (error) {
+    if (session?.id === currentId && $('#scenario-message')) $('#scenario-message').textContent = error.message;
+  } finally { buttons.forEach(button => button.disabled = false); }
+}
+
+async function bindScenarioCheck() {
+  if (!session?.lab?.scenario) return;
+  const currentId = session.id;
+  try {
+    const response = await sessionFetch(`${API_BASE}/api/sessions/${currentId}/scenario`);
+    const state = await response.json();
+    if (!response.ok) throw new Error(state.error || 'Unable to load question.');
+    if (session?.id === currentId) renderCurrentQuestion(state);
+  } catch (error) {
+    if (session?.id === currentId && $('#scenario-current')) $('#scenario-current').textContent = `${error.message} Refresh to retry.`;
+  }
+}
+
 function screen(targetContainer = null, desktopTerminal = false) {
   if (activeWs) {
     try { activeWs.close(); } catch (e) {}
@@ -3710,7 +3884,7 @@ function screen(targetContainer = null, desktopTerminal = false) {
     if (window.Terminal && isLiveApi && session && session.id) {
       container.innerHTML = `
         <div class="termhead" style="display:flex; justify-content:space-between; align-items:center;">
-          <span>${session.os === 'Ubuntu' ? 'Terminal — root@ubuntu: ~' : (session.lab.id === 'linux' ? 'Terminal — learner@kali: ~/lab' : 'Terminal — root@kali: ~')}</span>
+          <span>${session.activePeer ? `Terminal — ${session.os === 'Ubuntu' ? 'Kali Linux' : 'Ubuntu'} · /shared` : session.os === 'Ubuntu' ? 'Terminal — root@ubuntu: ~' : (session.lab.id === 'linux' ? 'Terminal — learner@kali: ~/lab' : 'Terminal — root@kali: ~')}</span>
           <div style="display:flex; align-items:center; gap:8px;">
             <div class="term-zoom-cluster">
               <button class="term-action-btn" id="term-zoom-out" title="${isModalFullscreen ? 'Zoom Out / Exit Full Screen (Ctrl −)' : 'Zoom Out Terminal Font (Ctrl −)'}">
@@ -3728,7 +3902,7 @@ function screen(targetContainer = null, desktopTerminal = false) {
             </div>
             <button class="term-save-btn" id="xterm-save-btn" title="Save terminal progress and download transcript (.txt)" style="font-size:11px; padding:2px 8px;"><span>💾</span> Save Log</button>
             <button id="reconnect-term-btn" style="font-size:11px; padding:2px 8px; border-radius:4px; background:rgba(0,240,255,0.15); border:1px solid rgba(0,240,255,0.3); color:var(--cyan); cursor:pointer;">↺ Reconnect</button>
-            <span style="font-size:10px; color:#8fab51;">${session.os === 'Ubuntu' ? '● Live Ubuntu shell' : '● Live Kali shell'}</span>
+            <span style="font-size:10px; color:#8fab51;">${(session.os === 'Ubuntu') !== !!session.activePeer ? '● Live Ubuntu shell' : '● Live Kali shell'}</span>
           </div>
         </div>
         ${['linux', 'recon', 'web'].includes(session.lab.id) && session.os === 'Kali Linux' ? `<details style="padding:12px; color:#c6d0e0;"><summary>${escapeHtml(session.lab.name)} · installed tools</summary><p style="line-height:1.8; margin-top:8px;">Run <code>kali-tools ${session.lab.id === 'linux' ? 'linux' : session.lab.id}</code> to list installed packages and versions, or <code>kali-tools all</code> for all three collections. Use <code>dpkg -L &lt;package&gt;</code> to locate its commands.</p><p>Bash, scripts, pipelines, and sudo are available. Graphical tools require a real desktop display.</p></details>` : ''}
@@ -3766,7 +3940,7 @@ function screen(targetContainer = null, desktopTerminal = false) {
         const wsHost = (window.location.protocol === 'file:' || window.location.port === '8088')
           ? `${window.location.hostname || 'localhost'}:3001`
           : (window.location.host || 'localhost:3001');
-        let ws = new WebSocket(`${wsProto}//${wsHost}/ws/terminal/${session.id}`);
+        let ws = new WebSocket(terminalUrl(`${wsProto}//${wsHost}/ws/terminal/${session.id}`));
 
         let isReconnecting = false;
         const reconnect = async () => {
@@ -3774,17 +3948,17 @@ function screen(targetContainer = null, desktopTerminal = false) {
           isReconnecting = true;
           term.write('\r\n\x1b[33m[Cyber Lab] Synchronizing live container environment...\x1b[0m\r\n');
           try {
-            const res = await fetch(`${API_BASE}/api/sessions`, {
+            const res = await sessionFetch(`${API_BASE}/api/sessions`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ labId: session.lab.id, os: session.os })
+              body: JSON.stringify({ labId: session.lab.id, os: session.os, shared: !!session.shared })
             });
             if (res.ok) {
               const data = await res.json();
               session.id = data.id;
               session.dynamicFlag = data.dynamicFlag;
               try { if (ws && ws.readyState === WebSocket.OPEN) ws.close(); } catch (e) {}
-              const newWs = new WebSocket(`${wsProto}//${wsHost}/ws/terminal/${session.id}`);
+              const newWs = new WebSocket(terminalUrl(`${wsProto}//${wsHost}/ws/terminal/${session.id}`));
               newWs.onmessage = evt => {
                 term.write(evt.data);
                 syncSessionObjectives();
@@ -4059,7 +4233,7 @@ function renderInlineSessionHistory(container) {
 async function syncSessionObjectives() {
   if (!isLiveApi || !session || !session.id) return;
   try {
-    const res = await fetch(`${API_BASE}/api/sessions/${session.id}`);
+    const res = await sessionFetch(`${API_BASE}/api/sessions/${session.id}`);
     if (res.ok) {
       const live = await res.json();
       if (JSON.stringify(live.completedObjectives) !== JSON.stringify(session.done)) {
@@ -4759,7 +4933,7 @@ async function runCommand(raw) {
 
   if (isLiveApi && session.id) {
     try {
-      const res = await fetch(`${API_BASE}/api/sessions/${session.id}/command`, {
+      const res = await sessionFetch(`${API_BASE}/api/sessions/${session.id}/command`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: rawInput })
@@ -4958,7 +5132,7 @@ async function endSession() {
   }
   if (isLiveApi && session && session.id) {
     try {
-      await fetch(`${API_BASE}/api/sessions/${session.id}/end`, { method: 'POST' });
+      await sessionFetch(`${API_BASE}/api/sessions/${session.id}/end`, { method: 'POST' });
     } catch (e) {}
   }
   if (activeWs) {
@@ -5593,12 +5767,12 @@ function authView() {
 
           <div class="auth-field">
             <label for="auth-email">Email address</label>
-            <input id="auth-email" type="email" placeholder="operator@cyberlab.io" value="${authTab === 'signin' ? (currentUser.email || 'kartik@cyberlab.io') : ''}" required autocomplete="username">
+            <input id="auth-email" type="email" placeholder="test@cyberlab.local" value="${authTab === 'signin' ? (currentUser.email && currentUser.email !== 'kartik@cyberlab.io' ? currentUser.email : 'test@cyberlab.local') : ''}" required autocomplete="username">
           </div>
 
           <div class="auth-field">
             <label for="auth-password">Password</label>
-            <input id="auth-password" type="password" placeholder="••••••••••••" value="${authTab === 'signin' ? 'cyberlab2026' : ''}" required autocomplete="current-password">
+            <input id="auth-password" type="password" placeholder="••••••••••••" value="${authTab === 'signin' ? 'CyberLab@2026!' : ''}" required autocomplete="current-password">
           </div>
 
           ${authTab === 'register' ? `
@@ -5618,7 +5792,7 @@ function authView() {
               <input type="checkbox" id="auth-remember" checked>
               <span>Remember me</span>
             </label>
-            <button type="button" class="auth-link" id="auth-hint-btn">Demo password?</button>
+            <button type="button" class="auth-link" id="auth-hint-btn">Need a demo account?</button>
           </div>
 
           <button type="submit" class="primary auth-submit-btn" id="auth-submit">
@@ -5627,19 +5801,11 @@ function authView() {
         </form>
 
         <div class="auth-demo-section">
-          <div class="auth-demo-label">OR EXPLORE A DEMO PROFILE</div>
+          <div class="auth-demo-label">TRY THE DEMO WORKSPACE</div>
           <div class="auth-demo-chips">
-            <button class="auth-chip" data-demo="kartik" type="button">
-              <span class="auth-chip-dot blue"></span>
-              <strong>Kartik Baniwal</strong> · SecOps Lead
-            </button>
-            <button class="auth-chip" data-demo="sarah" type="button">
-              <span class="auth-chip-dot red"></span>
-              <strong>Sarah Connor</strong> · Red Team
-            </button>
-            <button class="auth-chip" data-demo="guest" type="button">
+            <button class="auth-chip" data-demo="test" type="button" style="border:1px solid var(--cyan, #00f0ff); background:rgba(0,240,255,0.08); width:100%;">
               <span class="auth-chip-dot green"></span>
-              <strong>Guest Analyst</strong> · Trainee
+              <strong>Demo account</strong> · Sign in to explore
             </button>
           </div>
         </div>
@@ -5648,9 +5814,8 @@ function authView() {
           ${currentUser.isLoggedIn ? `
             <a id="return-dashboard" style="display:block;margin-bottom:12px;color:var(--cyan);font-weight:600;font-size:13.5px;cursor:pointer;">← Return to Main Website (${escape(currentUser.name)})</a>
           ` : ''}
-          <button type="button" id="bypass-guest">Continue as guest <span>→</span></button>
         </div>
-        <p class="auth-local-notice">Demo profiles are saved in this browser.</p>
+        <p class="auth-local-notice">Your workspace, progress, and lab sessions are linked to your account.</p>
       </div>
     </div>
   `;
@@ -5668,55 +5833,25 @@ function bindAuthHandlers() {
   }
 
   $('#auth-hint-btn').onclick = () => {
-    toast('Demo Passphrase: cyberlab2026');
-  };
-
-  $('#bypass-guest').onclick = () => {
-    login({
-      name: 'Guest Explorer',
-      email: 'guest@cyberlab.io',
-      role: 'Guest Analyst',
-      avatar: 'GE',
-      level: 'Clearance Level 1',
-      isLoggedIn: true
-    });
+    toast('Seeded .env Credentials: test@cyberlab.local / CyberLab@2026!');
   };
 
   document.querySelectorAll('[data-demo]').forEach(btn => {
     btn.onclick = () => {
       const type = btn.dataset.demo;
-      if (type === 'kartik') {
-        login({
-          name: 'Kartik Baniwal',
-          email: 'kartik@cyberlab.io',
-          role: 'Security Analyst',
-          avatar: 'KB',
-          level: 'Clearance Level 3',
-          isLoggedIn: true
-        });
-      } else if (type === 'sarah') {
-        login({
-          name: 'Sarah Connor',
-          email: 's.connor@cyberlab.io',
-          role: 'Penetration Tester',
-          avatar: 'SC',
-          level: 'Clearance Level 4',
-          isLoggedIn: true
-        });
-      } else {
-        login({
-          name: 'Guest Analyst',
-          email: 'guest@cyberlab.io',
-          role: 'Trainee Operator',
-          avatar: 'GA',
-          level: 'Clearance Level 1',
-          isLoggedIn: true
-        });
+      if (type === 'test') {
+        const emailInput = $('#auth-email');
+        const passInput = $('#auth-password');
+        if (emailInput && passInput) {
+          emailInput.value = 'test@cyberlab.local';
+          passInput.value = 'CyberLab@2026!';
+          $('#auth-form').dispatchEvent(new Event('submit', { cancelable: true }));
+        }
       }
     };
   });
 
-  $('#auth-form').onsubmit = e => {
+  $('#auth-form').onsubmit = async e => {
     e.preventDefault();
     const email = $('#auth-email').value.trim();
     const pass = $('#auth-password').value.trim();
@@ -5734,36 +5869,83 @@ function bindAuthHandlers() {
       return;
     }
 
-    let name = '';
-    let role = '';
-
-    if (authTab === 'register') {
-      name = $('#auth-fullname').value.trim() || 'New Operator';
-      role = $('#auth-role').value;
-    } else {
-      if (email.toLowerCase().includes('kartik')) {
-        name = 'Kartik Baniwal';
-        role = 'Security Analyst';
-      } else {
-        const username = email.split('@')[0].replace(/[._]/g, ' ');
-        name = username.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || 'Operator';
-        role = 'Security Analyst';
-      }
+    const submitBtn = $('#auth-submit');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = 'Authenticating with PostgreSQL...';
     }
 
-    const parts = name.trim().split(/\s+/);
-    const avatar = parts.length > 1
-      ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-      : parts[0].slice(0, 2).toUpperCase();
+    try {
+      if (authTab === 'signin') {
+        const res = await fetch(`${API_BASE}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: pass }),
+          signal: AbortSignal.timeout(7000)
+        });
 
-    login({
-      name,
-      email,
-      role,
-      avatar,
-      level: 'Clearance Level 3',
-      isLoggedIn: true
-    });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorEl.textContent = data.message || 'Authentication failed. Check credentials.';
+          errorEl.classList.add('visible');
+          return;
+        }
+
+        const user = data.user;
+        const token = data.token;
+        localStorage.setItem('cyberlab-jwt-token', token);
+
+        login({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          avatar: (user.name || 'OP').slice(0, 2).toUpperCase(),
+          token: token,
+          level: 'Clearance Level 3',
+          isLoggedIn: true
+        });
+      } else {
+        const name = $('#auth-fullname').value.trim() || 'New Operator';
+        const role = $('#auth-role').value;
+        const res = await fetch(`${API_BASE}/api/auth/signin`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email, password: pass, role }),
+          signal: AbortSignal.timeout(7000)
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorEl.textContent = data.message || 'Registration failed.';
+          errorEl.classList.add('visible');
+          return;
+        }
+
+        const user = data.user;
+        const token = data.token;
+        localStorage.setItem('cyberlab-jwt-token', token);
+
+        login({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          avatar: (user.name || 'OP').slice(0, 2).toUpperCase(),
+          token: token,
+          level: 'Clearance Level 2',
+          isLoggedIn: true
+        });
+      }
+    } catch (err) {
+      errorEl.textContent = 'Server connection error. Check if backend is running.';
+      errorEl.classList.add('visible');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = authTab === 'signin' ? 'Enter workspace <span>→</span>' : 'Create profile <span>→</span>';
+      }
+    }
   };
 }
 

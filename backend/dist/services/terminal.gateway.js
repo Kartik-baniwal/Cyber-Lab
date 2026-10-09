@@ -13,7 +13,7 @@ class TerminalGateway {
         }
         return TerminalGateway.instance;
     }
-    async handleConnection(ws, sessionId) {
+    async handleConnection(ws, sessionId, peer = false) {
         const sessionManager = session_manager_1.SessionManager.getInstance();
         let session = sessionManager.getSession(sessionId);
         if (!session || session.status !== 'active') {
@@ -36,6 +36,8 @@ class TerminalGateway {
         let submitted = '';
         ws.on('message', (data) => {
             for (const char of data.toString()) {
+                if (peer || session.labId === 'linux')
+                    continue; // Companion commands never count as main-lab objectives.
                 if (char === '\r' || char === '\n') {
                     const command = submitted.trim();
                     submitted = '';
@@ -59,7 +61,7 @@ class TerminalGateway {
         });
         // Attach driver's PTY / socket handler
         try {
-            await sessionManager.getDriver().attachTerminal(session, ws);
+            await sessionManager.getDriver().attachTerminal(session, ws, peer);
         }
         catch (error) {
             console.error('[TerminalGateway] Terminal attachment failed:', error);

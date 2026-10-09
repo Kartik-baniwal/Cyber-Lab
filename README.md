@@ -65,6 +65,18 @@ cyberrange-prototype/
 └── k8s/                  # Kubernetes Helm & manifest deployment.
 ```
 
+## Linux fundamentals scenario
+
+Launch **Linux fundamentals** in the workspace catalog. “Your first day as a Linux administrator” provides 13 guided missions with brief command explanations, practice files, and a terminal README in `/home/learner/lab`. Allow 60–90 minutes.
+
+Learners see one question at a time in the right-hand objectives panel. They run the task in the terminal and paste its requested output. The server validates that output and the relevant saved work before unlocking the next question. After two incorrect submissions on the current question, a hint button appears. Clicking it reveals an explanation without the complete solution; a further incorrect submission after viewing the hint reveals the full solution. Revealing a solution never advances the question automatically. Attempt counts and progress survive browser refreshes for the active server session. Blank submissions and request errors do not count as wrong answers. Question 13 submits the session-specific flag.
+
+The flow covers files, editing, log analysis, permissions, system information, local networking, variables, and backups. Exploratory actions such as process practice are graded through the requested saved artifact, not a tamper-resistant execution audit. This is guided fundamentals training, not an exhaustive Linux command reference or an exam.
+
+Scenario files are seeded once per container; reconnecting preserves work. Ending the ephemeral session removes its files. The existing Kali image is reused without rebuilding it.
+
+Validation: run `npm run build`, then `node --test backend/tests/*.test.cjs`. With Docker and the existing Kali image available, run `RUN_DOCKER_TESTS=1 node --test backend/tests/linux-scenario.test.cjs` for real-container checks covering initial progress, completed artifacts, reconnect persistence, incorrect permissions, and stale backups.
+
 ## Full Kali lab
 
 Start Docker, then run `bash scripts/build-kali-image.sh` to build the official
@@ -114,3 +126,101 @@ bash scripts/build-kali-image.sh --upgrade
 Use the script without `--upgrade` for a clean image build. Existing containers
 keep their original image: save lab work, end the session, and launch a new one
 after rebuilding to use the updated tools.
+
+## Docker setup on Windows and Mac
+
+Install and start Docker Desktop. On Windows, enable the WSL 2 backend and
+select **Linux containers** (the Kali, Ubuntu, and Samba images contain Linux).
+On Mac, use the Docker Desktop installer matching Intel or Apple Silicon.
+See [Docker's Windows setup](https://docs.docker.com/desktop/features/wsl/).
+
+The following commands work unchanged in PowerShell, Command Prompt, and macOS
+Terminal, with Node.js installed. Run them from the project root:
+
+```text
+npm run docker:check
+npm run docker:build
+npm --prefix backend install
+npm --prefix frontend install
+npm run build
+npm start
+```
+
+The build command creates the Kali, Ubuntu, PostgreSQL, and Samba images. Samba is
+needed by shared labs. The command smoke-tests each image. You can rebuild one with
+`npm run docker:build:kali`, `npm run docker:build:ubuntu`, or
+`npm run docker:build:samba`. Bash is not required on the host.
+The backend defaults to the Docker orchestrator; ensure your `.env` files do
+not override `ORCHESTRATOR_TYPE` with `dev-mock`.
+
+Images build for the Docker engine's native CPU architecture by default:
+amd64 on Intel/AMD machines and arm64 on Apple Silicon. Build locally on each
+machine; a Mac arm64 image exported to an Intel Windows PC needs emulation or
+an amd64 rebuild. To build amd64 explicitly, set `LAB_PLATFORM=linux/amd64`
+(`$env:LAB_PLATFORM = 'linux/amd64'` in PowerShell), then run the build command.
+Docker Desktop supports [architecture emulation](https://docs.docker.com/build/building/multi-platform/),
+which can make large Kali builds considerably slower.
+
+Leave `DOCKER_BIN` blank in `.env` and `backend/.env` for automatic detection.
+If Docker is not found, set `DOCKER_BIN` to the full Docker executable path.
+The backend also detects Docker Desktop's usual Windows and Mac locations.
+Allocate enough Docker resources for the existing limits: each main lab uses
+4 CPUs and 3.5 GiB RAM; a shared peer adds 2 CPUs and 2 GiB, plus Samba and the
+application. End existing sessions and launch new ones after rebuilding images.
+
+
+### The three Docker Desktop images (Windows + Mac)
+
+`npm run docker:build:desktop` builds and loads both `linux/amd64` and
+`linux/arm64` variants of the exact image names shown in Docker Desktop:
+
+| Image | Contents |
+| --- | --- |
+| `kartikbaniwal/kali-custom:latest` | Full Kali workstation |
+| `kartikbaniwal/workstation:latest` | Ubuntu 24.04 workstation |
+| `kartikbaniwal/postgres:16-alpine` | Official PostgreSQL 16 Alpine base |
+
+Enable **Use containerd for pulling and storing images** in Docker Desktop
+settings before building both architectures locally. Windows still needs Linux
+container mode. Intel/AMD Windows PCs and Intel Macs select `linux/amd64`;
+Apple Silicon Macs and compatible ARM Windows setups select `linux/arm64`.
+See [Docker's multi-platform documentation](https://docs.docker.com/build/building/multi-platform/).
+
+The build tests each architecture before replacing its usual local image tags.
+It also tags Kali as `rangeforge/kali-custom:latest` and Ubuntu as
+`cyberrange/workstation-ubuntu:latest` for the backend's existing defaults.
+PostgreSQL Compose deployments can continue using the official
+`postgres:16-alpine`, which already supports both architectures.
+Existing containers keep their original images until recreated.
+
+The Kali build temporarily needs room for the new image alongside any old Kali
+container. Stop active Kali lab sessions before rebuilding, then run the build
+again if Docker Desktop reports insufficient storage during image unpacking.
+
+For one image, use `npm run docker:build:ubuntu -- --multi-platform` (or
+`docker:build:kali`, `docker:build:postgres`, `docker:build:samba`). These commands
+build locally; they do not update Docker Hub. Full Kali builds on both
+architectures require substantial disk space and can take a long time under
+emulation.
+
+To transfer the completed images without a registry, save them on the Mac:
+
+```text
+docker image save -o cyberlab-images.tar kartikbaniwal/kali-custom:latest kartikbaniwal/workstation:latest kartikbaniwal/postgres:16-alpine
+```
+
+Copy the archive to Windows, then run:
+
+```text
+docker image load -i cyberlab-images.tar
+docker tag kartikbaniwal/kali-custom:latest rangeforge/kali-custom:latest
+docker tag kartikbaniwal/workstation:latest cyberrange/workstation-ubuntu:latest
+docker run --rm --platform linux/amd64 kartikbaniwal/workstation:latest uname -m
+docker run --rm --platform linux/amd64 kartikbaniwal/kali-custom:latest bash -lc "command -v nmap && python3 --version"
+docker run --rm --platform linux/amd64 --entrypoint postgres kartikbaniwal/postgres:16-alpine --version
+```
+
+[`docker image save`](https://docs.docker.com/reference/cli/docker/image/save/)
+includes all locally available architectures by default.
+Leave enough additional disk space for the large archive. The archive contains
+images only; PostgreSQL data in existing volumes is transferred separately.

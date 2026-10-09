@@ -1174,13 +1174,10 @@ docker compose up -d
             <span>🔑</span> <span>Operator Credentials:</span>
           </div>
           <div style={{color: 'var(--text-secondary)', marginBottom: '3px'}}>
-            • Admin: <code style={{color: '#34d399'}}>admin@cyberlab.io</code> / <code style={{color: '#34d399'}}>admin123</code>
-          </div>
-          <div style={{color: 'var(--text-secondary)', marginBottom: '3px'}}>
-            • Analyst: <code style={{color: '#34d399'}}>kartik@cyberlab.io</code> / <code style={{color: '#34d399'}}>cyberlab2026</code>
+            • Seeded Test User (.env): <code style={{color: '#34d399'}}>test@cyberlab.local</code> / <code style={{color: '#34d399'}}>CyberLab@2026!</code>
           </div>
           <div style={{color: 'var(--text-muted)', fontSize: '11px', marginTop: '5px'}}>
-            Or click <strong>Get started ↗</strong> to register a new account.
+            Only valid users stored in PostgreSQL can log in. Register a new operator with <strong>Get started ↗</strong>.
           </div>
         </div>
       </div>

@@ -15,7 +15,7 @@ export class TerminalGateway {
     return TerminalGateway.instance;
   }
 
-  public async handleConnection(ws: WebSocket, sessionId: string): Promise<void> {
+  public async handleConnection(ws: WebSocket, sessionId: string, peer = false): Promise<void> {
     const sessionManager = SessionManager.getInstance();
     let session = sessionManager.getSession(sessionId);
 
@@ -41,6 +41,7 @@ export class TerminalGateway {
     let submitted = '';
     ws.on('message', (data) => {
       for (const char of data.toString()) {
+        if (peer || session!.labId === 'linux') continue; // Companion commands never count as main-lab objectives.
         if (char === '\r' || char === '\n') {
           const command = submitted.trim();
           submitted = '';
@@ -61,7 +62,7 @@ export class TerminalGateway {
 
     // Attach driver's PTY / socket handler
     try {
-      await sessionManager.getDriver().attachTerminal(session, ws);
+      await sessionManager.getDriver().attachTerminal(session, ws, peer);
     } catch (error) {
       console.error('[TerminalGateway] Terminal attachment failed:', error);
       ws.send(`\r\n[Error] Cannot start the ${session.os} terminal. Check Docker and the image build.\r\n`);

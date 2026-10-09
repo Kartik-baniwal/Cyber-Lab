@@ -4,12 +4,15 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DockerDriver = void 0;
+const docker_bin_1 = require("../utils/docker-bin");
 const ws_1 = require("ws");
 const child_process_1 = require("child_process");
 const util_1 = __importDefault(require("util"));
 const command_policy_1 = require("../services/command-policy");
+const linux_scenario_1 = require("../models/linux-scenario");
+const shared_lab_1 = require("../services/shared-lab");
 const execFileAsync = util_1.default.promisify(child_process_1.execFile);
-const DOCKER_BIN = process.env.DOCKER_BIN || (process.platform === 'darwin' ? '/usr/local/bin/docker' : 'docker');
+const DOCKER_BIN = (0, docker_bin_1.resolveDockerBin)();
 /**
  * Docker Engine Orchestrator Driver
  * Provisions live isolated per-session Docker containers using official/custom Kali Linux images,
@@ -53,7 +56,7 @@ class DockerDriver {
         catch {
             const imageName = isUbuntu ? 'Ubuntu' : 'Full Kali';
             const buildScript = isUbuntu ? 'build-ubuntu-image.sh' : 'build-kali-image.sh';
-            throw new Error(`${imageName} image ${chosenImage} is missing. Run bash scripts/${buildScript} first.`);
+            throw new Error(`${imageName} image ${chosenImage} is missing. Run npm run docker:build:${isUbuntu ? 'ubuntu' : 'kali'} first (legacy: bash scripts/${buildScript}).`);
         }
         await execFileAsync(DOCKER_BIN, [
             'run',
@@ -65,6 +68,7 @@ class DockerDriver {
             '--memory-swap', '3584m',
             '--cap-add=NET_ADMIN',
             '--cap-add=NET_RAW',
+            ...(session.shared ? ['--network', session.shared.network, '--network-alias', isUbuntu ? 'ubuntu' : 'kali', '--mount', `type=volume,source=${session.shared.volume},target=/shared`] : []),
             '-w', '/root',
             chosenImage,
             'sleep', 'infinity'
@@ -75,10 +79,14 @@ class DockerDriver {
         return wsContainerName;
     }
     async provisionSession(session) {
+        if (session.sharedEnabled)
+            await (0, shared_lab_1.prepareShared)(session);
         const wsContainerName = await this.ensureContainerRunning(session);
         const netName = `range_net_${session.id.slice(0, 8)}`;
+        if ((0, command_policy_1.isFundamentals)(session))
+            await this.prepareFundamentals(wsContainerName);
         return {
-            networkId: netName,
+            networkId: session.shared?.network || netName,
             workstationId: wsContainerName,
             targetId: undefined,
             endpoints: {
@@ -99,17 +107,17 @@ class DockerDriver {
         catch (e) {
             console.warn(`[Docker Driver] Error pruning container ${wsContainerName}:`, e);
         }
+        await (0, shared_lab_1.removeShared)(session);
     }
     async prepareFundamentals(container) {
-        await execFileAsync(DOCKER_BIN, ['exec', container, '/bin/bash', '-c',
-            'mkdir -p /home/learner/lab; if [ ! -e /home/learner/lab/flag.txt ]; then cp /root/flag.txt /home/learner/lab/flag.txt; fi; chown learner:learner /home/learner/lab /home/learner/lab/flag.txt; chmod 700 /home/learner/lab; chmod 600 /home/learner/lab/flag.txt']);
+        await execFileAsync(DOCKER_BIN, ['exec', container, 'python3', '-c', linux_scenario_1.LINUX_SETUP, JSON.stringify([linux_scenario_1.LINUX_GUIDE, linux_scenario_1.LINUX_CHECK])]);
     }
     async executeCommand(session, rawCommand) {
         const cmd = rawCommand.trim();
         if (!cmd) {
             return { stdout: '', exitCode: 0 };
         }
-        const cleanCmd = cmd;
+        const cleanCmd = session.shared ? `umask 0002; ${cmd}` : cmd;
         const wsContainerName = await this.ensureContainerRunning(session);
         if ((0, command_policy_1.isFundamentals)(session))
             await this.prepareFundamentals(wsContainerName);
@@ -133,23 +141,25 @@ class DockerDriver {
             };
         }
     }
-    async attachTerminal(session, ws) {
-        const wsContainerName = await this.ensureContainerRunning(session);
-        let shellCommand = '/bin/bash -il';
-        if ((0, command_policy_1.isFundamentals)(session))
+    async attachTerminal(session, ws, peer = false) {
+        if (peer && !session.shared)
+            throw new Error('No second workstation in this session');
+        const wsContainerName = peer ? session.shared.peer : await this.ensureContainerRunning(session);
+        let shellCommand = session.shared ? 'umask 0002; exec /bin/bash -il' : '/bin/bash -il';
+        if (!peer && (0, command_policy_1.isFundamentals)(session))
             await this.prepareFundamentals(wsContainerName);
-        const restricted = (0, command_policy_1.isRestrictedLab)(session);
+        const restricted = !peer && (0, command_policy_1.isRestrictedLab)(session);
         const runner = (0, command_policy_1.runnerForSession)(session);
         if (restricted) {
             const quote = (value) => "'" + value.replace(/'/g, "'\\''") + "'";
             shellCommand = `/usr/bin/python3 -I -c ${quote(runner || '')}`;
         }
-        const osName = session.os === 'Ubuntu' ? 'Ubuntu' : 'Kali Rolling';
+        const osName = (session.os === 'Ubuntu') !== peer ? 'Ubuntu' : 'Kali Rolling';
         ws.send(`\r\nConnected to real ${osName}. This container shares the Docker host kernel.\r\n`);
         // script allocates a real Linux PTY, preserving shell state, Ctrl-C, and interactive tools.
         const terminal = (0, child_process_1.spawn)(DOCKER_BIN, [
             'exec', '-i', '-e', 'TERM=xterm-256color',
-            ...((0, command_policy_1.isFundamentals)(session) ? ['-u', 'learner', '-w', '/home/learner/lab'] : []), wsContainerName,
+            ...(!peer && (0, command_policy_1.isFundamentals)(session) ? ['-u', 'learner', '-w', '/home/learner/lab'] : session.shared ? ['-w', '/shared'] : []), wsContainerName,
             'script', '-qefc', shellCommand, '/dev/null'
         ], { stdio: ['pipe', 'pipe', 'pipe'] });
         const send = (data) => {

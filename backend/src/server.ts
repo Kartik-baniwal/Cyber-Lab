@@ -8,6 +8,8 @@ import { config } from './config';
 import apiRoutes from './routes/api.routes';
 import { TerminalGateway } from './services/terminal.gateway';
 import { SessionManager } from './services/session.manager';
+import { initDatabase } from './db';
+import { AuthService } from './services/auth.service';
 
 const app = express();
 const server = http.createServer(app);
@@ -41,18 +43,14 @@ if (fs.existsSync(rangeForgeDist)) {
   app.use('/RangeForge-Project', express.static(rangeForgePublic));
 }
 
-// Redirect /login, /workspace, or /dashboard to /RangeForge-Project/
-app.get(['/login', '/login/*', '/workspace', '/workspace/*', '/dashboard', '/dashboard/*'], (req, res) => {
-  res.redirect('/RangeForge-Project/');
-});
-
-app.get('/RangeForge-Project', (req, res) => {
-  res.redirect('/RangeForge-Project/');
+// Redirect /login, /dashboard, or /RangeForge-Project to /workspace/
+app.get(['/login', '/login/*', '/dashboard', '/dashboard/*', '/RangeForge-Project', '/RangeForge-Project/*'], (req, res) => {
+  res.redirect('/workspace/');
 });
 
 // Fallback all non-API GET requests to index.html for Single Page Application routing
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api') || req.path.startsWith('/ws') || req.path.startsWith('/RangeForge-Project')) {
+  if (req.path.startsWith('/api') || req.path.startsWith('/ws') || req.path.startsWith('/workspace')) {
     return next();
   }
   const indexPath = path.join(frontendPath, 'index.html');
@@ -79,8 +77,16 @@ server.on('upgrade', (request, socket, head) => {
 
   if (match) {
     const sessionId = match[1];
+    const query = new URL(url, 'http://localhost').searchParams;
+    const session = SessionManager.getInstance().getSession(sessionId);
+    if (session?.sharedEnabled) {
+      const identity = AuthService.getInstance().verifyToken(query.get('token') || '');
+      if (!identity?.id || String(identity.id) !== session.userId) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return;
+      }
+    }
     wss.handleUpgrade(request, socket, head, (ws) => {
-      TerminalGateway.getInstance().handleConnection(ws, sessionId);
+      TerminalGateway.getInstance().handleConnection(ws, sessionId, query.get('peer') === '1');
     });
   } else {
     socket.destroy();
@@ -108,7 +114,7 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
 // Start Server
-server.listen(config.port, config.host, () => {
+server.listen(config.port, config.host, async () => {
   console.log(`=======================================================`);
   console.log(`   CYBER LAB · UNIFIED FULL-STACK PLATFORM             `);
   console.log(`   Train. Attack. Defend.                              `);
@@ -119,4 +125,6 @@ server.listen(config.port, config.host, () => {
   console.log(`[Terminal Gateway] ws://${config.host}:${config.port}/ws/terminal/:sessionId`);
   console.log(`[Orchestrator]     Active driver: ${config.orchestratorType}`);
   console.log(`=======================================================\n`);
+
+  await initDatabase();
 });

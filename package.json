@@ -8,7 +8,14 @@
     "dev": "npm --prefix backend run dev",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "frontend:dev": "npm --prefix frontend run dev",
-    "backend:start": "npm --prefix backend start"
+    "backend:start": "npm --prefix backend start",
+    "docker:check": "node scripts/build-images.cjs --check",
+    "docker:build": "node scripts/build-images.cjs all",
+    "docker:build:kali": "node scripts/build-images.cjs kali",
+    "docker:build:ubuntu": "node scripts/build-images.cjs ubuntu",
+    "docker:build:samba": "node scripts/build-images.cjs samba",
+    "docker:build:desktop": "node scripts/build-images.cjs desktop --multi-platform",
+    "docker:build:postgres": "node scripts/build-images.cjs postgres"
   },
   "keywords": [
     "cyberrange",

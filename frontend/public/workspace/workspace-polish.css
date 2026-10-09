@@ -1,0 +1,96 @@
+/* Workspace presentation layer. Keep terminal palettes independent of the app theme. */
+:root { --ui-accent: #76a6ff; --ui-accent-soft: #76a6ff16; --ui-success: #51c9a5; --ui-shadow: 0 8px 28px #00000016; }
+:root[data-theme="light"] { --bg-base: #f4f6fa; --bg-glass: #ffffffed; --ui-accent: #285fe5; --ui-accent-soft: #285fe50c; --ui-success: #16836b; --ui-shadow: 0 8px 28px #24385908; }
+body { -webkit-font-smoothing: antialiased; }
+.cyber-bg-grid, .cyber-bg-glow { opacity: .08; }
+.app > header { backdrop-filter: blur(18px); border-bottom: 1px solid var(--border-subtle); }
+main { margin-inline: auto; padding-top: 32px; }
+.sidebar { border-right: 1px solid var(--border-subtle); }
+.nav { min-height: 46px; margin-bottom: 6px; transition: background .18s, color .18s; }
+.nav.active { background: var(--ui-accent-soft); border-color: transparent; color: var(--ui-accent); box-shadow: none; }
+.nav.active::before { background: var(--ui-accent); width: 3px; border-radius: 4px; }
+.navicon { font-size: 20px; }
+.practice { background: var(--ui-accent-soft); border-color: var(--border-subtle); box-shadow: none; }
+:root .primary, :root .secondary, :root .danger,
+:root .auth-header-btn, :root .header-logout-btn, :root .theme-toggle-btn {
+  box-shadow: none; transform: none; border-radius: 10px; min-height: 40px;
+  transition: background .18s, border-color .18s, color .18s;
+}
+:root .primary { background: #3269eb; border-color: #3269eb; color: #fff; }
+:root .primary:hover { background: #2556cc; border-color: #2556cc; box-shadow: 0 4px 12px #3269eb24; }
+:root .secondary { background: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary); }
+:root .secondary:hover { background: var(--bg-surface-hover); border-color: var(--border-hover); }
+:root button:focus-visible, :root a:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: 3px; }
+:root button:disabled { cursor: progress; transform: none; }
+.prototype { border-radius: 999px; color: var(--ui-success); background: var(--bg-surface); padding: 8px 12px; }
+.pagehead h1, .workspacehead h1 { letter-spacing: -.045em; font-weight: 700; }
+.workspacehead { align-items: center; padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--border-subtle); }
+.workspacehead h1 { font-size: clamp(27px, 3vw, 36px); margin-bottom: 10px; }
+.workspacehead .muted { font-size: 12px; color: var(--text-muted); line-height: 1.6; }
+.back { color: var(--text-muted); font-family: var(--font-sans); margin-bottom: 16px; }
+.back:hover { color: var(--ui-accent); }
+.sessioncontrols { gap: 8px; }
+.sessioncontrols .secondary { font-size: 11px; min-height: 40px; }
+.timer { min-height: 40px; padding-inline: 14px; background: var(--ui-accent-soft); border: 1px solid var(--border-subtle); color: var(--ui-accent); font-variant-numeric: tabular-nums; }
+:root #end { color: #d45965; background: transparent; }
+:root #end:hover { background: #e3516010; border-color: #d45965; }
+.shared-panel { padding: 24px; border-radius: 18px; background: var(--bg-surface); box-shadow: var(--ui-shadow); overflow: hidden; }
+.shared-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 20px; }
+.shared-heading .eyebrow { display: block; color: var(--ui-accent); font: 600 9px var(--font-mono); letter-spacing: .14em; margin-bottom: 8px; }
+.shared-heading h2 { font: 600 20px/1.3 var(--font-sans); letter-spacing: -.035em; margin: 0; }
+.shared-heading p { margin: 8px 0 0; font-size: 12px; }
+.shared-path { flex: 0 0 auto; border: 1px solid var(--border-subtle); padding: 10px 14px; border-radius: 10px; background: var(--ui-accent-soft); color: var(--ui-accent); font: 12px var(--font-mono); }
+.shared-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.workstation-switch { display: flex; gap: 6px; padding: 5px; background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: 13px; }
+:root .workstation-switch button { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 60px; text-align: left; background: transparent; border: 1px solid transparent; font-size: 12px; }
+.workstation-switch small { display: block; margin-top: 4px; font-size: 10px; font-weight: 400; color: var(--text-muted); }
+:root .workstation-switch [aria-pressed="true"] { background: var(--bg-surface); border-color: var(--border-medium); box-shadow: 0 2px 5px #00000008; color: var(--ui-accent); }
+.machine-icon { display: grid; place-items: center; height: 32px; width: 32px; border-radius: 8px; color: var(--text-muted); background: var(--bg-surface-elevated); font: 14px var(--font-mono); }
+[aria-pressed="true"] .machine-icon { color: var(--ui-accent); background: var(--ui-accent-soft); }
+.machine-selected { font-size: 8px; color: var(--ui-success); visibility: hidden; }
+[aria-pressed="true"] .machine-selected { visibility: visible; }
+.shared-file-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.shared-file-actions button { font-size: 11px; }
+#shared-save-status { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--border-subtle); font-size: 11px; color: var(--text-muted); line-height: 1.65; }
+#samba-details:empty { display: none; }
+#samba-details:not(:empty) { background: var(--bg-base); border: 1px solid var(--border-subtle); border-radius: 12px; margin-top: 16px; padding: 18px; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+#samba-details input { display: block; max-width: 100%; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border-medium); border-radius: 8px; background: var(--bg-surface); color: var(--text-primary); }
+.screen { border-radius: 16px; box-shadow: 0 12px 35px #070f2418; border-color: #293449; }
+.screentabs { padding: 10px; background: #101929; gap: 4px; }
+.screentab { font-family: var(--font-sans); font-size: 11px; color: #9bacc5; padding-inline: 12px; }
+.screentab.active { color: #fff; background: #253c60; box-shadow: inset 0 -2px #7da8ff; }
+.screentab:hover { background: #1a2940; color: #fff; }
+.screen-zoom-controls { background: transparent; }
+.screenbody { padding: 14px; }
+:root .screen .termhead { border: 1px solid #ffffff10; border-radius: 9px; background: #ffffff05; padding: 12px; color: #bcc9dc; }
+.objectives { border-radius: 16px; box-shadow: var(--ui-shadow); }
+:root .card { box-shadow: var(--ui-shadow); border-radius: 16px; }
+:root .card:hover { transform: translateY(-3px); border-color: var(--border-hover); box-shadow: 0 14px 32px #18315a12; }
+.card h3 { font-weight: 600; }
+.card p { font-size: 12px; }
+.cardbottom { align-items: center; }
+:root .cardbottom button { min-height: 36px; padding: 8px 12px; border-radius: 8px; background: var(--ui-accent-soft); color: var(--ui-accent); }
+:root .cardbottom button:hover { background: var(--ui-accent); color: var(--bg-base); }
+.search:focus-within { border-color: var(--ui-accent); box-shadow: 0 0 0 3px var(--ui-accent-soft); }
+:root .auth-card { box-shadow: var(--ui-shadow); border-radius: 22px; }
+@media (min-width: 1500px) { .workspace { grid-template-columns: minmax(0, 1fr) 300px; } }
+@media (max-width: 1250px) { .shared-actions { align-items: stretch; flex-direction: column; } .workstation-switch { width: fit-content; max-width: 100%; } .shared-file-actions { justify-content: flex-start; } }
+@media (max-width: 700px) {
+  main { padding: 24px 16px; }
+  .shared-panel { padding: 18px; border-radius: 14px; }
+  .shared-heading { gap: 8px; margin-bottom: 16px; }
+  .shared-heading h2 { font-size: 18px; }
+  .shared-path { display: none; }
+  .workstation-switch { width: 100%; }
+  :root .workstation-switch button { flex: 1; min-width: 0; padding: 10px 8px; gap: 8px; font-size: 11px; }
+  .workstation-switch small { font-size: 9px; }
+  .machine-icon { display: none; }
+  .shared-file-actions > button { flex: 1; }
+  .workspacehead { gap: 18px; }
+  .sessioncontrols { gap: 6px; }
+  .sessioncontrols .secondary { padding: 8px 10px; }
+  .screentabs { gap: 2px; }
+  .screentab { font-size: 10px; padding: 8px; }
+  .shared-heading p { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { :root .card:hover { transform: none; } }

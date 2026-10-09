@@ -1,0 +1,6 @@
+# Container entrypoints must remain executable Linux text on Windows checkouts.
+*.sh text eol=lf
+**/Dockerfile* text eol=lf
+containers/workstation-kali/kali-tools text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf

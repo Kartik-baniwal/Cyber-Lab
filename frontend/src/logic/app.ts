@@ -623,8 +623,14 @@ function initDocsAndAPI() {
       if (apiOutput) {
         apiOutput.textContent = `Fetching live response from ${fullUrl}...`;
         const start = performance.now();
+        const jwtToken = localStorage.getItem('cyberlab-jwt-token') || 'cyberlab_bearer_token_9f82d1c0';
         try {
-          const res = await fetch(fullUrl, { signal: AbortSignal.timeout(5000) });
+          const res = await fetch(fullUrl, {
+            headers: {
+              'Authorization': `Bearer ${jwtToken}`
+            },
+            signal: AbortSignal.timeout(5000)
+          });
           const ms = Math.round(performance.now() - start);
           if (res.ok) {
             const data = await res.json();
@@ -970,16 +976,6 @@ function initAuthGate() {
   const operatorNameDisplay = document.getElementById('operator-name-display');
   const btnLogout = document.getElementById('btn-nav-logout');
 
-  // Pre-approved operator credentials
-  const PREDEFINED_ACCOUNTS: Record<string, { pass: string; name: string; role: string; level: string; avatar: string }> = {
-    'admin@cyberlab.io': { pass: 'admin123', name: 'Administrator', role: 'SecOps Lead / Administrator', level: 'Clearance Level 4 (Admin)', avatar: 'AD' },
-    'admin': { pass: 'admin123', name: 'Administrator', role: 'SecOps Lead / Administrator', level: 'Clearance Level 4 (Admin)', avatar: 'AD' },
-    'kartik@cyberlab.io': { pass: 'cyberlab2026', name: 'Kartik Baniwal', role: 'Security Analyst', level: 'Clearance Level 3', avatar: 'KB' },
-    'kartik': { pass: 'cyberlab2026', name: 'Kartik Baniwal', role: 'Security Analyst', level: 'Clearance Level 3', avatar: 'KB' },
-    'sarah@cyberlab.io': { pass: 'redteam2026', name: 'Sarah Connor', role: 'Penetration Tester', level: 'Clearance Level 4', avatar: 'SC' },
-    'operator@cyberlab.io': { pass: 'operator123', name: 'Operator', role: 'Cyber Analyst', level: 'Clearance Level 2', avatar: 'OP' }
-  };
-
   function getRegisteredUsers(): Record<string, { pass: string; name: string; role: string; level: string; avatar: string }> {
     try {
       const raw = localStorage.getItem('cyberlab-registered-users') || localStorage.getItem('rangeforge-registered-users');
@@ -1095,7 +1091,7 @@ function initAuthGate() {
   });
 
   // Form submission with strict credential verification
-  document.getElementById('auth-form')?.addEventListener('submit', (e) => {
+  document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearError();
 
@@ -1107,48 +1103,58 @@ function initAuthGate() {
       return;
     }
 
-    const registeredUsers = getRegisteredUsers();
+    const apiBase = (window.location.protocol === 'file:' || (window.location.port !== '3001' && window.location.port !== '5173'))
+      ? `http://${window.location.hostname || 'localhost'}:3001`
+      : '';
 
     if (currentMode === 'login') {
-      // Check predefined accounts or registered users
-      const account = PREDEFINED_ACCOUNTS[email] || registeredUsers[email];
+      try {
+        const res = await fetch(`${apiBase}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: pass }),
+          signal: AbortSignal.timeout(7000)
+        });
 
-      if (!account) {
-        showError('No operator account found with this email. Check credentials or click "Get started ↗" to register.');
-        inputEmail?.focus();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.message || 'Invalid email or password. Only valid PostgreSQL operators can log in.');
+          inputPass?.focus();
+          return;
+        }
+
+        const user = data.user;
+        const token = data.token;
+
+        localStorage.setItem('cyberlab-jwt-token', token);
+        const userProfile = {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          level: 'Clearance Level 3',
+          avatar: (user.name || 'OP').slice(0, 2).toUpperCase(),
+          isLoggedIn: true,
+          token: token,
+          loginAt: new Date().toISOString()
+        };
+
+        localStorage.setItem('cyberlab-auth', JSON.stringify(userProfile));
+        localStorage.setItem('rangeforge-auth', JSON.stringify(userProfile));
+        updateAuthUI();
+        closeModal(modal);
+
+        showToast(`Access Granted via JWT! Welcome Operator ${user.name}. Opening Dashboard...`, '⚡');
+        setTimeout(() => {
+          window.location.href = '/workspace/';
+        }, 500);
+        return;
+      } catch (backendErr) {
+        showError('Authentication service unreachable. Please ensure the backend server is running.');
         return;
       }
-
-      if (account.pass !== pass) {
-        showError('Incorrect password! Please verify your password. (Hint: check demo credentials below)');
-        inputPass?.focus();
-        return;
-      }
-
-      // Valid Credentials Verified!
-      const userProfile = {
-        name: account.name,
-        email: email,
-        role: account.role,
-        level: account.level || 'Clearance Level 3',
-        avatar: account.avatar || 'OP',
-        isLoggedIn: true,
-        loginAt: new Date().toISOString()
-      };
-
-      localStorage.setItem('cyberlab-auth', JSON.stringify(userProfile));
-      localStorage.setItem('rangeforge-auth', JSON.stringify(userProfile));
-      updateAuthUI();
-      closeModal(modal);
-
-      showToast(`Access Granted! Welcome Operator ${account.name}. Opening Dashboard...`, '⚡');
-
-      setTimeout(() => {
-        window.location.href = '/workspace/';
-      }, 500);
-
     } else {
-      // Registration flow
+      // Registration / Sign-in flow
       const name = (inputName?.value || '').trim();
       const role = inputRole?.value || 'Security Analyst';
 
@@ -1164,48 +1170,50 @@ function initAuthGate() {
         return;
       }
 
-      if (PREDEFINED_ACCOUNTS[email] || registeredUsers[email]) {
-        showError('An account with this email already exists. Please switch to Log In.');
+      try {
+        const res = await fetch(`${apiBase}/api/auth/signin`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email, password: pass, role }),
+          signal: AbortSignal.timeout(7000)
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.message || 'Registration failed in PostgreSQL.');
+          return;
+        }
+
+        const user = data.user;
+        const token = data.token;
+
+        localStorage.setItem('cyberlab-jwt-token', token);
+        const userProfile = {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          level: 'Clearance Level 2',
+          avatar: (user.name || 'OP').slice(0, 2).toUpperCase(),
+          isLoggedIn: true,
+          token: token,
+          loginAt: new Date().toISOString()
+        };
+
+        localStorage.setItem('cyberlab-auth', JSON.stringify(userProfile));
+        localStorage.setItem('rangeforge-auth', JSON.stringify(userProfile));
+        updateAuthUI();
+        closeModal(modal);
+
+        showToast(`Account Created in PostgreSQL! Welcome Operator ${user.name}. Opening Dashboard...`, '🛡️');
+        setTimeout(() => {
+          window.location.href = '/workspace/';
+        }, 500);
+        return;
+      } catch (backendErr) {
+        showError('Registration service unreachable. Please ensure the backend server is running.');
         return;
       }
-
-      // Create new registered user
-      const parts = name.split(/\s+/);
-      const avatar = parts.length > 1
-        ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-        : name.slice(0, 2).toUpperCase();
-
-      registeredUsers[email] = {
-        pass: pass,
-        name: name,
-        role: role,
-        level: 'Clearance Level 2',
-        avatar: avatar
-      };
-
-      localStorage.setItem('cyberlab-registered-users', JSON.stringify(registeredUsers));
-      localStorage.setItem('rangeforge-registered-users', JSON.stringify(registeredUsers));
-
-      const userProfile = {
-        name: name,
-        email: email,
-        role: role,
-        level: 'Clearance Level 2',
-        avatar: avatar,
-        isLoggedIn: true,
-        loginAt: new Date().toISOString()
-      };
-
-      localStorage.setItem('cyberlab-auth', JSON.stringify(userProfile));
-      localStorage.setItem('rangeforge-auth', JSON.stringify(userProfile));
-      updateAuthUI();
-      closeModal(modal);
-
-      showToast(`Account Created! Welcome Operator ${name}. Opening Dashboard...`, '🛡️');
-
-      setTimeout(() => {
-        window.location.href = '/workspace/';
-      }, 500);
     }
   });
 

@@ -11,6 +11,7 @@ export interface ObjectiveDefinition {
 }
 
 export interface LabDefinition {
+  scenario?: { title: string; story: string; duration: string; instructions: string; missions: { title: string; detail: string; commands: string }[] };
   allowedCommands?: string[];
   id: string;
   name: string;
@@ -45,8 +46,12 @@ export interface LabSession {
   lab: LabDefinition;
   os: OperatingSystem;
   status: SessionStatus;
+  sharedEnabled?: boolean;
+  shared?: { volume: string; network: string; peer: string; samba: string; saved: boolean };
   dynamicFlag: string;
   completedObjectives: number[];
+  scenarioAnswers?: Record<number, string>;
+  scenarioFlow?: { current: number; attempts: number; hintSeen: boolean; solutionVisible: boolean };
   createdAt: number;
   expiresAt: number;
   endedAt?: number;
