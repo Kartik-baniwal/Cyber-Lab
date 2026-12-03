@@ -28,9 +28,7 @@ Or run directly with Node:
 node server.js
 ```
 
-### Access URLs:
-* **Local Machine**: [http://localhost:3001](http://localhost:3001)
-* **Same Wi-Fi Network (LAN Sharing)**: `http://<your-local-ip>:3001` (e.g. `http://192.168.6.91:3001`)
+
 
 ---
 
